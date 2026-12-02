@@ -1,0 +1,89 @@
+# COMP3123 Assignment 2 - full stack with one command:
+#   docker compose up --build
+#
+#   Frontend (React, nginx)   http://localhost:8080
+#   Backend API (Express)     http://localhost:3000   (health: /health)
+#   mongo-express (DB viewer) http://localhost:8081  (or MONGO_EXPRESS_PORT)
+#
+# Secrets are read from the .env file next to this file (copy .env.example to .env).
+# MongoDB is NOT published to the host; only the backend and mongo-express can reach it
+# on the internal compose network.
+
+name: comp3123-assignment2
+
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  mongo-express:
+    image: mongo-express:1.0.2
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      # Host port is configurable in case 8081 is already used on your machine.
+      - "${MONGO_EXPRESS_PORT:-8081}:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
+      ME_CONFIG_BASICAUTH: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USERNAME:?Set MONGO_EXPRESS_USERNAME in .env}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD:?Set MONGO_EXPRESS_PASSWORD in .env}
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Compose service name "mongo", not localhost.
+      MONGODB_URI: mongodb://mongo:27017/comp3123_assignment2
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 random characters)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      # Must match the address the browser uses for the frontend.
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-5}
+      SIGNUP_RATE_LIMIT_MAX: ${SIGNUP_RATE_LIMIT_MAX:-20}
+      UPLOAD_MAX_SIZE_MB: 2
+    volumes:
+      # Uploaded profile pictures and log files survive container rebuilds.
+      - uploads_data:/app/uploads
+      - backend_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the React build; the BROWSER calls this URL, so it is the host address.
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:3000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo_data:
+  uploads_data:
+  backend_logs:
