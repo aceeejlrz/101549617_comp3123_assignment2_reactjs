@@ -15,7 +15,7 @@ function getHealth(req, res) {
 
   res.status(200).json({
     status: dbState === 'connected' ? 'ok' : 'degraded',
-    message: 'COMP3123 Assignment 1 API is running',
+    message: 'COMP3123 Assignment 2 API is running',
     version,
     environment: env.nodeEnv,
     timestamp: new Date().toISOString(),

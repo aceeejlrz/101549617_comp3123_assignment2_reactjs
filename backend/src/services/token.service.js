@@ -2,7 +2,7 @@ const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 
 const JWT_ALGORITHM = 'HS256';
-const JWT_ISSUER = 'comp3123-assignment1-api';
+const JWT_ISSUER = 'comp3123-assignment2-api';
 
 /**
  * Creates a signed JWT for the user. The user's id is stored in the standard `sub` claim
