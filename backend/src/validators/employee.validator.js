@@ -89,16 +89,17 @@ const noUnknownBodyFields = () =>
 const employeeIdParam = () =>
   param('eid').isMongoId().withMessage('Invalid employee ID. It must be a valid MongoDB ObjectId');
 
-// PUT must change at least one employee field.
+// PUT must change at least one employee field, upload a new picture or remove the picture.
 function requireUpdateField(req, res, next) {
   const bodyFields = req.body && typeof req.body === 'object' ? Object.keys(req.body) : [];
-  if (!EMPLOYEE_FIELDS.some((name) => bodyFields.includes(name))) {
+  const changesPicture = Boolean(req.file) || bodyFields.includes('remove_profile_picture');
+  if (!changesPicture && !EMPLOYEE_FIELDS.some((name) => bodyFields.includes(name))) {
     return next(
       validationFailure(req, [
         {
           field: 'body',
           location: 'body',
-          message: `Provide at least one field to update: ${EMPLOYEE_FIELDS.join(', ')}`,
+          message: `Provide at least one field to update: ${EMPLOYEE_FIELDS.join(', ')}, profile_picture`,
         },
       ])
     );
@@ -106,14 +107,52 @@ function requireUpdateField(req, res, next) {
   return next();
 }
 
+// Optional flag on PUT ("true") that deletes the current profile picture without uploading a new one.
+const removePictureFlag = () =>
+  body('remove_profile_picture')
+    .optional()
+    .isBoolean()
+    .withMessage('remove_profile_picture must be true or false')
+    .bail()
+    .toBoolean();
+
+const MAX_SEARCH_TERM_LENGTH = 100;
+// Arrays (?department=a&department=b) count as "present" so the type check below reports them.
+const hasText = (value) => Array.isArray(value) || (typeof value === 'string' && value.trim() !== '');
+
+const searchTerm = (name, label) =>
+  query(name)
+    .optional({ values: 'falsy' })
+    .isString()
+    .withMessage(`${label} must be a single text value`)
+    .bail()
+    .trim()
+    .isLength({ max: MAX_SEARCH_TERM_LENGTH })
+    .withMessage(`${label} must not exceed ${MAX_SEARCH_TERM_LENGTH} characters`);
+
 // POST /api/v1/emp/employees
 const createEmployeeRules = [...employeeFieldRules(false), noUnknownBodyFields()];
+
+// GET /api/v1/emp/employees/search?department=...&position=...
+const searchEmployeeRules = [
+  query('department')
+    .custom((value, { req }) => hasText(value) || hasText(req.query.position))
+    .withMessage('Provide a department and/or position to search, e.g. ?department=Engineering&position=Developer'),
+  searchTerm('department', 'Department'),
+  searchTerm('position', 'Position'),
+  checkExact([], { locations: ['query'], message: 'Only the department and position query parameters are supported' }),
+];
 
 // GET /api/v1/emp/employees/:eid
 const getEmployeeRules = [employeeIdParam()];
 
 // PUT /api/v1/emp/employees/:eid
-const updateEmployeeRules = [employeeIdParam(), ...employeeFieldRules(true), noUnknownBodyFields()];
+const updateEmployeeRules = [
+  employeeIdParam(),
+  ...employeeFieldRules(true),
+  removePictureFlag(),
+  noUnknownBodyFields(),
+];
 
 // DELETE /api/v1/emp/employees?eid=xxx
 const deleteEmployeeRules = [
@@ -131,6 +170,7 @@ const deleteEmployeeRules = [
 module.exports = {
   EMPLOYEE_FIELDS,
   createEmployeeRules,
+  searchEmployeeRules,
   getEmployeeRules,
   updateEmployeeRules,
   deleteEmployeeRules,

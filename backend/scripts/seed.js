@@ -10,6 +10,7 @@
 const { connectDB, disconnectDB } = require('../src/config/db');
 const User = require('../src/models/user.model');
 const Employee = require('../src/models/employee.model');
+const { deleteProfilePicture } = require('../src/services/file.service');
 
 const DEMO_USERS = [
   {
@@ -70,6 +71,8 @@ async function seed() {
   for (const { employees, ...credentials } of DEMO_USERS) {
     const existing = await User.find({ $or: [{ username: credentials.username }, { email: credentials.email }] });
     for (const user of existing) {
+      const oldEmployees = await Employee.find({ user: user._id }).select('profile_picture').lean();
+      await Promise.all(oldEmployees.map((employee) => deleteProfilePicture(employee.profile_picture)));
       await Employee.deleteMany({ user: user._id });
       await user.deleteOne();
     }

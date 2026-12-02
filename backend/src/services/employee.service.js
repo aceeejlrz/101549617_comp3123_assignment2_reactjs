@@ -1,6 +1,7 @@
 const Employee = require('../models/employee.model');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
+const { deleteProfilePicture } = require('./file.service');
 
 /*
  * Ownership rule: every query filters by BOTH the employee id and the authenticated
@@ -27,8 +28,26 @@ async function rejectInaccessibleEmployee(employeeId, userId, action) {
   throw ApiError.forbidden('Access denied. You do not have permission to access this employee');
 }
 
+// Escapes every RegExp special character so user text is matched literally.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Case-insensitive "contains" match for a search term.
+const containsIgnoreCase = (text) => new RegExp(escapeRegex(text), 'i');
+
 function listEmployees(userId) {
   return Employee.find({ user: userId }).sort({ created_at: -1 });
+}
+
+/**
+ * Owner-scoped search by department and/or position (case-insensitive, partial match).
+ * The `user` filter is always applied, so results never include other users' employees.
+ */
+function searchEmployees(userId, { department, position }) {
+  const filter = { user: userId };
+  if (department) filter.department = containsIgnoreCase(department);
+  if (position) filter.position = containsIgnoreCase(position);
+
+  return Employee.find(filter).sort({ created_at: -1 });
 }
 
 async function createEmployee(userId, data) {
@@ -45,8 +64,12 @@ async function getEmployee(userId, employeeId) {
   return employee;
 }
 
+/**
+ * Updates the owner's employee. `updates.profile_picture` is set when a new picture was
+ * uploaded (path) or the picture should be removed (null); the previous file is then deleted.
+ */
 async function updateEmployee(userId, employeeId, updates) {
-  const current = await Employee.findOne({ _id: employeeId, user: userId }).select('email').lean();
+  const current = await Employee.findOne({ _id: employeeId, user: userId }).select('email profile_picture').lean();
   if (!current) await rejectInaccessibleEmployee(employeeId, userId, 'update');
 
   if (updates.email && updates.email !== current.email) {
@@ -62,17 +85,27 @@ async function updateEmployee(userId, employeeId, updates) {
   );
   // The employee could have been deleted between the two queries.
   if (!employee) await rejectInaccessibleEmployee(employeeId, userId, 'update');
+
+  const pictureChanged = updates.profile_picture !== undefined && updates.profile_picture !== current.profile_picture;
+  if (pictureChanged && current.profile_picture) {
+    await deleteProfilePicture(current.profile_picture);
+  }
+
   return employee;
 }
 
 async function deleteEmployee(userId, employeeId) {
   const employee = await Employee.findOneAndDelete({ _id: employeeId, user: userId });
   if (!employee) await rejectInaccessibleEmployee(employeeId, userId, 'delete');
+
+  // Remove the stored picture together with the employee.
+  await deleteProfilePicture(employee.profile_picture);
   return employee;
 }
 
 module.exports = {
   listEmployees,
+  searchEmployees,
   createEmployee,
   getEmployee,
   updateEmployee,
