@@ -1,0 +1,1 @@
+This file has a .png name but is really text. The API checks the file signature and rejects it.
