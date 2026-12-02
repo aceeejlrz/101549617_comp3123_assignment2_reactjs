@@ -6,9 +6,12 @@ node_modules/
 .env.*
 !.env.example
 
-# Generated logs (a sanitized sample is committed as logs/sample.log)
+# Generated logs
 logs/*.log
-!logs/sample.log
+
+# Uploaded profile pictures (user files are never committed)
+uploads/*
+!uploads/.gitkeep
 
 # Submission archives
 *.zip

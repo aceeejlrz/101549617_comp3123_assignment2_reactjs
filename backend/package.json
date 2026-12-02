@@ -1,7 +1,7 @@
 {
-  "name": "comp3123-assignment1",
+  "name": "comp3123-assignment2-backend",
   "version": "1.0.0",
-  "description": "COMP 3123 Assignment 1 - Secure RESTful backend API (Node.js, Express, MongoDB) with JWT authentication and per-user employee management",
+  "description": "COMP 3123 Assignment 2 - Secured REST API (Node.js, Express, MongoDB) with JWT auth, per-user employees, search and profile picture upload",
   "main": "server.js",
   "private": true,
   "scripts": {
@@ -33,6 +33,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.24.5",
+    "multer": "^2.5.0",
     "winston": "^3.19.0"
   }
 }

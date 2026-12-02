@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
+const multer = require('multer');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
+const { removeFile } = require('../services/file.service');
 
 /**
  * Maps any error to a consistent JSON response:
@@ -21,6 +23,11 @@ function toHttpError(err) {
   }
   if (err.type === 'encoding.unsupported' || err.type === 'charset.unsupported') {
     return { statusCode: 415, message: 'Unsupported request body encoding' };
+  }
+
+  // Upload limits (normally already converted by the upload middleware)
+  if (err instanceof multer.MulterError) {
+    return { statusCode: 400, message: 'Invalid profile picture upload' };
   }
 
   // Mongoose schema validation failed
@@ -62,6 +69,12 @@ function toHttpError(err) {
 
 // Express identifies error handlers by their four parameters, so `next` must stay in the signature.
 function errorHandler(err, req, res, next) {
+  // A picture uploaded with a request that then failed (validation, 403, 404, 409, ...) is
+  // deleted so rejected requests never leave orphaned files in the uploads folder.
+  if (req.file && req.file.path) {
+    removeFile(req.file.path);
+  }
+
   if (res.headersSent) {
     return next(err);
   }

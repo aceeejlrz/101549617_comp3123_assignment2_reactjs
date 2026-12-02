@@ -49,6 +49,14 @@ const employeeSchema = new mongoose.Schema(
       trim: true,
       maxlength: [100, 'Department must not exceed 100 characters'],
     },
+    // Public path of the uploaded profile picture (e.g. "/uploads/<uuid>.png"), or null.
+    // Only the path is stored; the image itself lives in the uploads folder, not in MongoDB.
+    profile_picture: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: [255, 'Profile picture path must not exceed 255 characters'],
+    },
     // Owner of this employee record (the authenticated user who created it).
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -77,5 +85,8 @@ const employeeSchema = new mongoose.Schema(
 // Supports "list my employees" queries and prevents one user from storing the same
 // employee email twice. Different users may each have an employee with the same email.
 employeeSchema.index({ user: 1, email: 1 }, { unique: true });
+
+// Supports owner-scoped search by department / position.
+employeeSchema.index({ user: 1, department: 1, position: 1 });
 
 module.exports = mongoose.model('Employee', employeeSchema);
